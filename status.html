@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>สถานะเซิร์ฟเวอร์</title>
+<style>
+  :root {
+    --ink: #202124;
+    --muted: #5f6368;
+    --line: #dadce0;
+    --soft: #f1f3f4;
+    --ok: #15803d;
+    --fail: #dc2626;
+    --wait: #9aa0a6;
+    --game: #535353;
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0;
+    font-family: system-ui, "Sarabun", "Leelawadee UI", Tahoma, sans-serif;
+    color: var(--ink);
+    background: #fff;
+    line-height: 1.7;
+  }
+  [hidden] { display: none !important; }
+
+  .wrap {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: clamp(2rem, 7vh, 4.5rem) 1.25rem 2.5rem;
+  }
+
+  /* ---------- Header ---------- */
+  .eyebrow {
+    margin: 0;
+    font-size: .9rem;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem .75rem;
+  }
+  .eyebrow b { font-weight: 600; color: var(--ink); }
+  .title {
+    margin: .25rem 0 0;
+    font-size: clamp(2.6rem, 10vw, 4.75rem);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -.01em;
+    transition: color .3s ease;
+  }
+  .sub {
+    margin: .35rem 0 0;
+    font-size: clamp(1.05rem, 3.4vw, 1.4rem);
+    color: #3c4043;
+  }
+  body.s-online  .title { color: var(--ok); }
+  body.s-offline .title,
+  body.s-nonet   .title { color: var(--fail); }
+  body.s-checking .title { color: var(--muted); }
+
+  /* ---------- Diagram ---------- */
+  .diagram {
+    margin: clamp(2rem, 6vh, 3.25rem) 0 0;
+    padding: 1.25rem .5rem 1rem;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .diagram svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .labels {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    text-align: center;
+    margin-top: .35rem;
+  }
+  .labels .who { font-size: .85rem; color: var(--muted); }
+  .labels .name { font-weight: 600; font-size: 1.02rem; line-height: 1.4; }
+  .labels .st { font-weight: 700; font-size: .95rem; }
+  .labels .ok   .st { color: var(--ok); }
+  .labels .fail .st { color: var(--fail); }
+  .labels .wait .st { color: var(--wait); }
+
+  /* SVG nodes */
+  .n-bg { fill: var(--soft); stroke: var(--line); stroke-width: 2; transition: stroke .3s ease; }
+  .n-ico { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .node.ok   .n-bg { stroke: var(--ok); }
+  .node.fail .n-bg { stroke: var(--fail); }
+
+  .badge > * { display: none; }
+  .node.ok   .b-ok,
+  .node.fail .b-fail,
+  .node.wait .b-wait { display: inline; }
+  .b-ok circle   { fill: var(--ok); }
+  .b-fail circle { fill: var(--fail); }
+  .b-ok path, .b-fail path { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .b-wait .track { fill: #fff; stroke: var(--line); stroke-width: 3.5; }
+  .b-wait .arc {
+    fill: none; stroke: var(--wait); stroke-width: 3.5; stroke-linecap: round;
+    stroke-dasharray: 20 60;
+    transform-box: fill-box; transform-origin: center;
+    animation: spin .9s linear infinite;
+  }
+
+  .ring {
+    fill: none; stroke-width: 2; opacity: 0;
+    transform-box: fill-box; transform-origin: center;
+  }
+  .node.ok   .ring { stroke: var(--ok);   animation: ripple 2.4s ease-out infinite; }
+  .node.fail .ring { stroke: var(--fail); animation: ripple 1.6s ease-out infinite; }
+  .node.wait .ring { stroke: var(--wait); animation: ripple 1.8s ease-out infinite; }
+  .ring.r2 { animation-delay: 1.2s !important; }
+  .node.fail .ring.r2 { animation-delay: .8s !important; }
+  .node.wait .ring.r2 { animation-delay: .9s !important; }
+  .node.fail .shk { animation: shake 3s ease-in-out infinite; }
+
+  /* SVG links */
+  .l-line { stroke-width: 3; stroke-linecap: round; stroke-dasharray: 2 9; fill: none; }
+  .link.ok   .l-line { stroke: var(--ok);   animation: flow .6s linear infinite; }
+  .link.wait .l-line { stroke: var(--wait); animation: flow .9s linear infinite; }
+  .link.fail .l-line { stroke: var(--fail); stroke-dasharray: 6 8; opacity: .6; }
+
+  .pk { opacity: 0; }
+  .link.ok .pk-go   { fill: var(--ok);   animation: go 1.4s cubic-bezier(.45,0,.55,1) infinite; }
+  .link.ok .pk-back { fill: var(--ok);   animation: back 1.4s cubic-bezier(.45,0,.55,1) .7s infinite; }
+  .link.wait .pk-go { fill: var(--wait); animation: go 1.2s cubic-bezier(.45,0,.55,1) infinite; }
+  .link.fail .pk-go { fill: var(--fail); animation: lost 1.8s ease-in infinite; }
+  .x-mark { opacity: 0; }
+  .link.fail .x-mark { animation: blink 1.8s ease-in infinite; }
+  .x-mark path { stroke: var(--fail); stroke-width: 3; stroke-linecap: round; }
+
+  @keyframes spin   { to { transform: rotate(360deg); } }
+  @keyframes flow   { to { stroke-dashoffset: -11; } }
+  @keyframes ripple { 0% { transform: scale(1); opacity: .5; } 100% { transform: scale(1.55); opacity: 0; } }
+  @keyframes go     { 0% { transform: translateX(0); opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { transform: translateX(96px); opacity: 0; } }
+  @keyframes back   { 0% { transform: translateX(0); opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { transform: translateX(-96px); opacity: 0; } }
+  @keyframes lost   { 0% { transform: translateX(0); opacity: 0; } 10% { opacity: 1; } 62% { transform: translateX(62px); opacity: 1; } 72%, 100% { transform: translateX(66px); opacity: 0; } }
+  @keyframes blink  { 0%, 60% { opacity: 0; } 66%, 85% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes shake  { 0%, 86%, 100% { transform: translateX(0); } 89% { transform: translateX(-2px); } 92% { transform: translateX(2px); } 95% { transform: translateX(-1px); } }
+
+  /* ---------- Explanation ---------- */
+  .explain {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem 3rem;
+    margin-top: 2rem;
+  }
+  .explain h2 { margin: 0 0 .35rem; font-size: 1.15rem; font-weight: 700; }
+  .explain p { margin: 0; color: #3c4043; }
+
+  /* ---------- Snake game (black and white) ---------- */
+  #view-offline { margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid var(--line); }
+  .game-title { margin: 0 0 1rem; font-size: 1.15rem; font-weight: 700; }
+  .game { width: 100%; max-width: 480px; margin: 0 auto; }
+  .hud {
+    display: flex;
+    justify-content: flex-end;
+    gap: 1.25rem;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: .95rem;
+    color: var(--game);
+    margin-bottom: .4rem;
+    letter-spacing: .08em;
+  }
+  .hud .hi { color: #9aa0a6; }
+  canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border: 2px solid var(--game);
+    background: #fff;
+    touch-action: none;
+    cursor: pointer;
+    outline: none;
+  }
+  canvas:focus-visible { outline: 3px solid #9aa0a6; outline-offset: 3px; }
+  .help { margin: .6rem 0 0; font-size: .85rem; color: var(--muted); }
+  .pad {
+    display: none;
+    grid-template-columns: repeat(3, 56px);
+    grid-template-rows: repeat(2, 48px);
+    gap: 6px;
+    justify-content: center;
+    margin-top: 1rem;
+  }
+  .pad button {
+    font: inherit;
+    font-size: 1.2rem;
+    color: var(--game);
+    background: #fff;
+    border: 2px solid var(--game);
+    border-radius: 8px;
+    touch-action: manipulation;
+  }
+  .pad button:active { background: var(--game); color: #fff; }
+  .pad .up { grid-column: 2; }
+  .pad .left { grid-column: 1; grid-row: 2; }
+  .pad .down { grid-column: 2; grid-row: 2; }
+  .pad .right { grid-column: 3; grid-row: 2; }
+  @media (pointer: coarse) { .pad { display: grid; } }
+
+  /* ---------- Footer ---------- */
+  .foot {
+    margin-top: 2.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+    font-size: .85rem;
+    color: var(--muted);
+  }
+  .foot a { color: inherit; }
+
+  @media (max-width: 640px) {
+    .explain { grid-template-columns: 1fr; }
+    .labels .name { font-size: .9rem; }
+    .labels .who, .labels .st { font-size: .8rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .pk, .x-mark { opacity: 0 !important; }
+  }
+</style>
+</head>
+<body class="s-checking">
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow"><b>สถานะเซิร์ฟเวอร์</b><span id="checked-at">กำลังตรวจสอบ…</span></p>
+    <h1 class="title" id="title">กำลังตรวจสอบ</h1>
+    <p class="sub" id="sub">กำลังเชื่อมต่อไปยังเซิร์ฟเวอร์…</p>
+  </header>
+
+  <section class="diagram" aria-label="เส้นทางการเชื่อมต่อ">
+    <svg viewBox="0 0 600 150" role="img" aria-labelledby="diagram-desc">
+      <desc id="diagram-desc">แผนภาพการเชื่อมต่อจากเบราว์เซอร์ของคุณ ผ่านอินเทอร์เน็ต ไปยังเซิร์ฟเวอร์</desc>
+
+      <!-- Links -->
+      <g class="link wait" id="link-1">
+        <line class="l-line" x1="152" y1="75" x2="248" y2="75"/>
+        <circle class="pk pk-go" cx="152" cy="75" r="5"/>
+        <circle class="pk pk-back" cx="248" cy="75" r="5"/>
+      </g>
+      <g class="link wait" id="link-2">
+        <line class="l-line" x1="352" y1="75" x2="448" y2="75"/>
+        <circle class="pk pk-go" cx="352" cy="75" r="5"/>
+        <circle class="pk pk-back" cx="448" cy="75" r="5"/>
+        <g class="x-mark"><path d="M412 67l14 14M426 67l-14 14"/></g>
+      </g>
+
+      <!-- Node: browser -->
+      <g class="node wait" id="node-1">
+        <circle class="ring" cx="100" cy="75" r="48"/>
+        <circle class="ring r2" cx="100" cy="75" r="48"/>
+        <circle class="n-bg" cx="100" cy="75" r="48"/>
+        <g class="shk"><g class="n-ico" transform="translate(76 51) scale(2)">
+          <rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M2.5 8.5h19M5.5 6.25h.01M8 6.25h.01M10.5 6.25h.01"/>
+        </g></g>
+        <g class="badge" transform="translate(134 109)">
+          <g class="b-ok"><circle r="14"/><path d="M-6 0l4 4 8-8"/></g>
+          <g class="b-fail"><circle r="14"/><path d="M-5-5l10 10M5-5l-10 10"/></g>
+          <g class="b-wait"><circle class="track" r="11"/><circle class="arc" r="11"/></g>
+        </g>
+      </g>
+
+      <!-- Node: internet -->
+      <g class="node wait" id="node-2">
+        <circle class="ring" cx="300" cy="75" r="48"/>
+        <circle class="ring r2" cx="300" cy="75" r="48"/>
+        <circle class="n-bg" cx="300" cy="75" r="48"/>
+        <g class="shk"><g class="n-ico" transform="translate(276 51) scale(2)">
+          <circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/>
+        </g></g>
+        <g class="badge" transform="translate(334 109)">
+          <g class="b-ok"><circle r="14"/><path d="M-6 0l4 4 8-8"/></g>
+          <g class="b-fail"><circle r="14"/><path d="M-5-5l10 10M5-5l-10 10"/></g>
+          <g class="b-wait"><circle class="track" r="11"/><circle class="arc" r="11"/></g>
+        </g>
+      </g>
+
+      <!-- Node: server -->
+      <g class="node wait" id="node-3">
+        <circle class="ring" cx="500" cy="75" r="48"/>
+        <circle class="ring r2" cx="500" cy="75" r="48"/>
+        <circle class="n-bg" cx="500" cy="75" r="48"/>
+        <g class="shk"><g class="n-ico" transform="translate(476 51) scale(2)">
+          <rect x="3" y="3.5" width="18" height="7" rx="1.5"/><rect x="3" y="13.5" width="18" height="7" rx="1.5"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/>
+        </g></g>
+        <g class="badge" transform="translate(534 109)">
+          <g class="b-ok"><circle r="14"/><path d="M-6 0l4 4 8-8"/></g>
+          <g class="b-fail"><circle r="14"/><path d="M-5-5l10 10M5-5l-10 10"/></g>
+          <g class="b-wait"><circle class="track" r="11"/><circle class="arc" r="11"/></g>
+        </g>
+      </g>
+    </svg>
+
+    <div class="labels">
+      <div class="wait" id="label-1"><div class="who">คุณ</div><div class="name">เบราว์เซอร์</div><div class="st">กำลังตรวจสอบ</div></div>
+      <div class="wait" id="label-2"><div class="who">เครือข่าย</div><div class="name">อินเทอร์เน็ต</div><div class="st">กำลังตรวจสอบ</div></div>
+      <div class="wait" id="label-3"><div class="who">โฮสต์</div><div class="name">เซิร์ฟเวอร์</div><div class="st">กำลังตรวจสอบ</div></div>
+    </div>
+  </section>
+
+  <section class="explain">
+    <div>
+      <h2>เกิดอะไรขึ้น?</h2>
+      <p id="what">กำลังตรวจสอบการเชื่อมต่อไปยังเซิร์ฟเวอร์</p>
+    </div>
+    <div>
+      <h2>ควรทำอย่างไร?</h2>
+      <p id="todo">โปรดรอสักครู่</p>
+    </div>
+  </section>
+
+  <section id="view-offline" hidden>
+    <h2 class="game-title">???</h2>
+    <div class="game">
+      <div class="hud"><span class="hi">HI <span id="hi">00000</span></span><span id="score">00000</span></div>
+      <canvas id="board" tabindex="0" aria-label="เกมงู: กด Space หรือแตะเพื่อเริ่มเล่น ใช้ปุ่มลูกศรเพื่อบังคับ"></canvas>
+      <p class="help">กด Space หรือแตะที่จอเพื่อเริ่ม</p>
+      <div class="pad" aria-hidden="true">
+        <button class="up" data-dir="up">▲</button>
+        <button class="left" data-dir="left">◀</button>
+        <button class="down" data-dir="down">▼</button>
+        <button class="right" data-dir="right">▶</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>ตรวจสอบอัตโนมัติทุก 60 วินาที</span>
+    <a href="./">กลับหน้าหลัก</a>
+  </footer>
+</div>
+
+<script>
+/* ===================== Status check ===================== */
+// The server is "online" when the Uptime Kuma instance on it answers.
+var KUMA = "https://status.hostmer.online";
+var API = KUMA + "/api/status-page/outbound";
+var TIMEOUT_MS = 8000;
+var INTERVAL_MS = 60000;
+// For previewing: status.html?force=online | offline | nonet | checking
+var FORCE = new URLSearchParams(location.search).get("force");
+
+function checkApi() {
+  var ctrl = new AbortController();
+  var timer = setTimeout(function () { ctrl.abort(); }, TIMEOUT_MS);
+  return fetch(API + "?t=" + Date.now(), { cache: "no-store", signal: ctrl.signal })
+    .then(function (res) {
+      clearTimeout(timer);
+      if (!res.ok) return false;
+      return res.json().then(function (data) { return !!(data && data.config); });
+    });
+}
+
+// Fallback if the API can't be read (e.g. no CORS header on an error page).
+function checkIcon() {
+  return new Promise(function (resolve) {
+    var img = new Image();
+    var timer = setTimeout(function () { img.src = ""; resolve(false); }, TIMEOUT_MS);
+    img.onload = function () { clearTimeout(timer); resolve(true); };
+    img.onerror = function () { clearTimeout(timer); resolve(false); };
+    img.src = KUMA + "/icon.svg?t=" + Date.now();
+  });
+}
+
+function check() {
+  if (FORCE) return render(FORCE);
+  if (!navigator.onLine) return render("nonet");
+  checkApi().catch(checkIcon).then(function (ok) {
+    render(ok ? "online" : (navigator.onLine ? "offline" : "nonet"));
+  });
+}
+
+// [browser, internet, server] node states and texts for each page state
+var STATES = {
+  checking: {
+    title: "กำลังตรวจสอบ", sub: "กำลังเชื่อมต่อไปยังเซิร์ฟเวอร์…",
+    nodes: ["ok", "ok", "wait"], links: ["wait", "wait"],
+    st: ["ทำงานปกติ", "ทำงานปกติ", "กำลังตรวจสอบ"],
+    what: "กำลังตรวจสอบการเชื่อมต่อไปยังเซิร์ฟเวอร์",
+    todo: "-"
+  },
+  online: {
+    title: "ออนไลน์", sub: "เซิร์ฟเวอร์ทำงานตามปกติ",
+    nodes: ["ok", "ok", "ok"], links: ["ok", "ok"],
+    st: ["ทำงานปกติ", "ทำงานปกติ", "ทำงานปกติ"],
+    what: "เซิร์ฟเวอร์ตอบสนองตามปกติ ทุกระบบพร้อมใช้งาน",
+    todo: "ไม่ต้องทำอะไร สามารถใช้งานได้ตามปกติ"
+  },
+  offline: {
+    title: "ออฟไลน์", sub: "เกิดข้อผิดพลาดที่ไม่สามารถระบุได้",
+    nodes: ["ok", "ok", "fail"], links: ["ok", "fail"],
+    st: ["ทำงานปกติ", "ทำงานปกติ", "ไม่ตอบสนอง"],
+    what: "ปัญหาอาจจะเกิดจากมีคนเดินสดุดสายไฟเซิฟเวอร์, ไฟดับ ทางทีมงานกำลังแก้ปัญหา",
+    todo: "รอเจ้าหน้าที่แก้ปัญหา"
+  },
+  nonet: {
+    title: "ออฟไลน์", sub: "อุปกรณ์ของคุณไม่ได้เชื่อมต่ออินเทอร์เน็ต",
+    nodes: ["ok", "fail", "wait"], links: ["fail", "wait"],
+    st: ["ทำงานปกติ", "ไม่มีการเชื่อมต่อ", "ไม่ทราบสถานะ"],
+    what: "ไม่สามารถตรวจสอบสถานะเซิร์ฟเวอร์ได้ เพราะอุปกรณ์ของคุณไม่ได้เชื่อมต่ออินเทอร์เน็ต",
+    todo: "ตรวจสอบ Wi-Fi หรือสัญญาณมือถือ หน้านี้จะตรวจสอบใหม่ทันทีเมื่อกลับมาเชื่อมต่อได้ ระหว่างนี้เล่นเกมงูด้านล่างรอได้"
+  }
+};
+
+var current = null;
+function setText(id, t) { document.getElementById(id).textContent = t; }
+
+function render(name) {
+  var s = STATES[name] || STATES.checking;
+  if (name !== "checking") setText("checked-at", "ตรวจสอบล่าสุด " + new Date().toLocaleTimeString("th-TH"));
+  document.body.className = "s-" + name;
+  setText("title", s.title);
+  setText("sub", s.sub);
+  setText("what", s.what);
+  setText("todo", s.todo);
+  for (var i = 0; i < 3; i++) {
+    document.getElementById("node-" + (i + 1)).setAttribute("class", "node " + s.nodes[i]);
+    var lab = document.getElementById("label-" + (i + 1));
+    lab.className = s.nodes[i];
+    lab.querySelector(".st").textContent = s.st[i];
+  }
+  for (var j = 0; j < 2; j++) {
+    document.getElementById("link-" + (j + 1)).setAttribute("class", "link " + s.links[j]);
+  }
+
+  var down = name === "offline" || name === "nonet";
+  if (!down) {
+    // Server is back (or still checking): drop the game right away, even mid-game.
+    game.stop();
+    document.getElementById("view-offline").hidden = true;
+  } else if (current !== "offline" && current !== "nonet") {
+    document.getElementById("view-offline").hidden = false;
+    game.reset();
+  }
+  current = name;
+}
+
+window.addEventListener("online", check);
+window.addEventListener("offline", check);
+
+/* ===================== Snake game ===================== */
+var game = (function () {
+  var N = 20;                     // grid is N x N cells
+  var INK = "#535353";
+  var START_MS = 130, MIN_MS = 65;
+  var canvas = document.getElementById("board");
+  var ctx = canvas.getContext("2d");
+  var scoreEl = document.getElementById("score");
+  var hiEl = document.getElementById("hi");
+  var DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+  var snake, dir, queue, food, score, hi, state, timer, size, cell;
+  // state: "ready" | "playing" | "over"
+
+  try { hi = parseInt(localStorage.getItem("snake-hi"), 10) || 0; } catch (e) { hi = 0; }
+
+  function pad(n) { return String(n).padStart(5, "0"); }
+
+  function resize() {
+    var css = canvas.clientWidth || 300;
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(css * dpr);
+    canvas.height = Math.round(css * dpr);
+    size = canvas.width;
+    cell = size / N;
+    draw();
+  }
+
+  function reset() {
+    var mid = Math.floor(N / 2);
+    snake = [[mid, mid], [mid - 1, mid], [mid - 2, mid]];
+    dir = "right";
+    queue = [];
+    score = 0;
+    state = "ready";
+    clearTimeout(timer);
+    placeFood();
+    scoreEl.textContent = pad(0);
+    hiEl.textContent = pad(hi);
+    resize();
+  }
+
+  function placeFood() {
+    var free = [];
+    var taken = {};
+    snake.forEach(function (s) { taken[s[0] + "," + s[1]] = true; });
+    for (var y = 0; y < N; y++)
+      for (var x = 0; x < N; x++)
+        if (!taken[x + "," + y]) free.push([x, y]);
+    food = free.length ? free[Math.floor(Math.random() * free.length)] : null;
+  }
+
+  function opposite(a, b) {
+    return DIRS[a][0] === -DIRS[b][0] && DIRS[a][1] === -DIRS[b][1];
+  }
+
+  function turn(d) {
+    if (state === "ready" || state === "over") { start(); }
+    var last = queue.length ? queue[queue.length - 1] : dir;
+    if (d === last || opposite(d, last)) return;
+    if (queue.length < 3) queue.push(d);
+  }
+
+  function start() {
+    if (state === "over") reset();
+    if (state === "playing") return;
+    state = "playing";
+    canvas.focus({ preventScroll: true });
+    loop();
+  }
+
+  function speed() { return Math.max(MIN_MS, START_MS - score * 3); }
+
+  function loop() {
+    step();
+    if (state === "playing") timer = setTimeout(loop, speed());
+  }
+
+  function step() {
+    if (queue.length) dir = queue.shift();
+    var head = snake[0];
+    // Wrap around the edges
+    var nx = (head[0] + DIRS[dir][0] + N) % N;
+    var ny = (head[1] + DIRS[dir][1] + N) % N;
+    var eating = food && nx === food[0] && ny === food[1];
+
+    // Hitting yourself ends the game (the tail cell is free unless we're growing)
+    var body = eating ? snake : snake.slice(0, -1);
+    for (var i = 0; i < body.length; i++) {
+      if (body[i][0] === nx && body[i][1] === ny) return gameOver();
+    }
+
+    snake.unshift([nx, ny]);
+    if (eating) {
+      score++;
+      scoreEl.textContent = pad(score);
+      if (score > hi) {
+        hi = score;
+        hiEl.textContent = pad(hi);
+        try { localStorage.setItem("snake-hi", hi); } catch (e) {}
+      }
+      placeFood();
+      if (!food) return gameOver(true);
+    } else {
+      snake.pop();
+    }
+    draw();
+  }
+
+  function gameOver(won) {
+    state = "over";
+    clearTimeout(timer);
+    draw(won ? "คุณชนะ!" : "GAME OVER");
+  }
+
+  function stop() {
+    clearTimeout(timer);
+    if (state === "playing") state = "ready";
+  }
+
+  function draw(banner) {
+    if (!snake) return;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, size, size);
+
+    var g = Math.max(1, Math.round(cell * 0.1));   // gap between segments
+    ctx.fillStyle = INK;
+    snake.forEach(function (s) {
+      ctx.fillRect(s[0] * cell + g, s[1] * cell + g, cell - 2 * g, cell - 2 * g);
+    });
+    // Eye on the head
+    var h = snake[0], e = Math.max(2, cell * 0.16);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(h[0] * cell + cell / 2 - e / 2 + DIRS[dir][0] * cell * 0.18,
+                 h[1] * cell + cell / 2 - e / 2 + DIRS[dir][1] * cell * 0.18, e, e);
+
+    if (food) {
+      var f = cell * 0.28;
+      ctx.fillStyle = INK;
+      ctx.fillRect(food[0] * cell + f, food[1] * cell + f, cell - 2 * f, cell - 2 * f);
+    }
+
+    if (state !== "playing") {
+      ctx.fillStyle = "rgba(255,255,255,.82)";
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = INK;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      var big = Math.round(size / 12), small = Math.round(size / 26);
+      if (state === "over") {
+        ctx.font = "700 " + big + "px ui-monospace, Menlo, Consolas, monospace";
+        ctx.fillText(banner || "GAME OVER", size / 2, size / 2 - big * 0.6);
+        ctx.font = small + "px system-ui, Sarabun, Tahoma, sans-serif";
+        ctx.fillText("กด Space หรือแตะเพื่อเล่นใหม่", size / 2, size / 2 + big * 0.6);
+      } else {
+        ctx.font = "600 " + Math.round(size / 18) + "px system-ui, Sarabun, Tahoma, sans-serif";
+        ctx.fillText("กด Space หรือแตะเพื่อเริ่ม", size / 2, size * 0.3);
+      }
+    }
+  }
+
+  /* ---- Input ---- */
+  var KEYS = {
+    ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+    w: "up", s: "down", a: "left", d: "right",
+    W: "up", S: "down", A: "left", D: "right"
+  };
+  document.addEventListener("keydown", function (ev) {
+    if (document.getElementById("view-offline").hidden) return;
+    if (KEYS[ev.key]) { ev.preventDefault(); turn(KEYS[ev.key]); }
+    else if (ev.key === " " || ev.key === "Enter") {
+      if (ev.target.tagName === "BUTTON" || ev.target.tagName === "A") return;
+      ev.preventDefault();
+      if (state !== "playing") start();
+    }
+  });
+
+  var t0 = null;
+  canvas.addEventListener("pointerdown", function (ev) {
+    t0 = [ev.clientX, ev.clientY];
+    if (state !== "playing") start();
+  });
+  canvas.addEventListener("pointerup", function (ev) {
+    if (!t0) return;
+    var dx = ev.clientX - t0[0], dy = ev.clientY - t0[1];
+    t0 = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+  });
+
+  document.querySelectorAll(".pad button").forEach(function (b) {
+    b.addEventListener("pointerdown", function (ev) { ev.preventDefault(); turn(b.dataset.dir); });
+  });
+
+  window.addEventListener("resize", resize);
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden && state === "playing") { stop(); draw(); }
+  });
+
+  return {
+    reset: reset,
+    stop: stop,
+    get running() { return state === "playing"; }
+  };
+})();
+
+
+/* ===================== Start ===================== */
+render("checking");
+check();
+setInterval(check, INTERVAL_MS);
+</script>
+
+</body>
+</html>
